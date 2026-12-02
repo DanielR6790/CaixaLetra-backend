@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
+import { limitArrays } from '../middleware/limitArrays.js';
 import {
   list,
   create,
@@ -8,6 +9,7 @@ import {
   remove,
   saveReview,
   removeReview,
+  reorder,
 } from '../controllers/contentController.js';
 
 const router = Router();
@@ -117,12 +119,18 @@ const reviewBody = z.object({
   reviewText: optionalText(20000),
 });
 
+const reorderQueueBody = z.object({
+  categorySlug: z.enum(CATEGORIES, { message: 'Categoria inválida.' }),
+  contentIds: z.array(z.string().uuid('ID inválido.')).max(1000, 'Alterações demais de uma vez.'),
+});
+
 const deleteReviewQuery = z.object({
   toList: z.enum(['true', 'false']).default('false'),
 });
 
 router.get('/', validate({ query: listQuery }), list);
 router.post('/', validate({ body: createBody }), create);
+router.put('/queue/order', limitArrays({ contentIds: 1000 }), validate({ body: reorderQueueBody }), reorder);
 router.patch('/:id', validate({ params: idParams, body: updateBody }), update);
 router.delete('/:id', validate({ params: idParams }), remove);
 

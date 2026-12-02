@@ -6,6 +6,7 @@ import {
   deleteContent,
   upsertReview,
   deleteReview,
+  reorderQueue,
 } from '../services/contentService.js';
 
 export const list = asyncHandler(async (req, res) => {
@@ -23,6 +24,11 @@ export const update = asyncHandler(async (req, res) => {
 
 export const remove = asyncHandler(async (req, res) => {
   await deleteContent(req.supabase, req.params.id);
+  res.status(204).end();
+});
+
+export const reorder = asyncHandler(async (req, res) => {
+  await reorderQueue(req.supabase, req.body.categorySlug, req.body.contentIds);
   res.status(204).end();
 });
 

@@ -8,6 +8,7 @@ import { getContentDetails } from './searchService.js';
 const SELECT = `
   id, title, release_year, genre, description, cover_url, content_type,
   source, external_id, status, is_favorite, consumed_at, added_at, updated_at,
+  queue_position,
   category:categories ( slug ),
   review:reviews ( id, rating, review_text, created_at, updated_at )
 `;
@@ -33,6 +34,7 @@ function toDto(row) {
     consumedAt: row.consumed_at,
     addedAt: row.added_at,
     updatedAt: row.updated_at,
+    queuePosition: row.queue_position,
     review: review
       ? {
           id: review.id,
@@ -70,16 +72,30 @@ export async function listContents(supabase, categorySlug) {
   let query = supabase
     .from('contents')
     .select(SELECT)
-    .order('added_at', { ascending: false })
     .limit(1000);
 
   if (categorySlug !== 'all') {
-    query = query.eq('category_id', await getCategoryId(supabase, categorySlug));
+    query = query
+      .eq('category_id', await getCategoryId(supabase, categorySlug))
+      .order('queue_position', { ascending: true })
+      .order('added_at', { ascending: false });
+  } else {
+    query = query.order('added_at', { ascending: false });
   }
 
   const { data, error } = await query;
   assertNoError(error, 'Não foi possível carregar o catálogo.');
   return data.map(toDto);
+}
+
+// Grava uma única ordem completa por categoria. A RPC valida dono, categoria,
+// duplicações e itens ausentes, além de executar sob o RLS do usuário.
+export async function reorderQueue(supabase, categorySlug, contentIds) {
+  const { error } = await supabase.rpc('reorder_queue', {
+    p_category_slug: categorySlug,
+    p_content_ids: contentIds,
+  });
+  assertNoError(error, 'Não foi possível reordenar a fila.');
 }
 
 // Obras manuais não têm ID externo, então comparamos título (sem diferenciar

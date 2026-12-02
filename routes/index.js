@@ -9,6 +9,7 @@ import contentRoutes from './content.routes.js';
 import projectRoutes from './project.routes.js';
 import elementRoutes from './element.routes.js';
 import connectionRoutes from './connection.routes.js';
+import listsRoutes from './lists.routes.js';
 
 const router = Router();
 
@@ -41,6 +42,7 @@ router.use('/account', accountRoutes);
 router.get('/categories', getCategories);
 router.use('/search', searchRoutes);
 router.use('/contents', contentRoutes);
+router.use('/lists', listsRoutes);
 // Elementos e conexões vêm ANTES de "/projects", porque o caminho deles é mais específico
 router.use('/projects/:id/elements', elementRoutes);
 router.use('/projects/:id/connections', connectionRoutes);

@@ -45,6 +45,7 @@ function toCatalogEntry(row) {
     externalId: row.external_id,
     status: row.status,
     favorite: Boolean(row.is_favorite),
+    queuePosition: row.queue_position,
     addedAt: row.added_at,
     consumedAt: row.consumed_at,
     updatedAt: row.updated_at,
@@ -74,6 +75,7 @@ export async function exportAccountData(supabase, user) {
       .select(
         `id, title, release_year, genre, description, cover_url, content_type, source, external_id,
          status, is_favorite, consumed_at, added_at, updated_at,
+         queue_position,
          category:categories ( slug ),
          review:reviews ( rating, review_text, created_at, updated_at )`
       )
@@ -107,11 +109,30 @@ export async function exportAccountData(supabase, user) {
       .order('id', { ascending: true })
   );
 
+  const lists = await fetchAll(() =>
+    supabase
+      .from('lists')
+      .select('id, name, created_at, updated_at')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+  );
+
+  const listItems = await fetchAll(() =>
+    supabase
+      .from('list_items')
+      .select('list_id, content_id, sort_order, created_at')
+      .eq('user_id', user.id)
+      .order('list_id', { ascending: true })
+      .order('sort_order', { ascending: true })
+      .order('content_id', { ascending: true })
+  );
+
   const elementsByProject = groupBy(elements, 'project_id');
   const connectionsByProject = groupBy(connections, 'project_id');
+  const itemsByList = groupBy(listItems, 'list_id');
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     account: {
       email: user.email,
@@ -121,6 +142,17 @@ export async function exportAccountData(supabase, user) {
       createdAt: profile?.created_at ?? null,
     },
     catalog: contents.map(toCatalogEntry),
+    lists: lists.map((list) => ({
+      id: list.id,
+      name: list.name,
+      createdAt: list.created_at,
+      updatedAt: list.updated_at,
+      items: (itemsByList.get(list.id) ?? []).map((item) => ({
+        contentId: item.content_id,
+        sortOrder: item.sort_order,
+        addedAt: item.created_at,
+      })),
+    })),
     projects: projects.map((project) => ({
       id: project.id,
       name: project.name,
