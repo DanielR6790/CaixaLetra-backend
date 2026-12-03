@@ -6,7 +6,7 @@ import { assertNoError } from '../utils/db.js';
 import { collectBoardImagePaths, removeBoardImages } from './storageCleanup.js';
 
 const LIST_COLUMNS = 'id, name, description, board_theme, created_at, updated_at';
-const FULL_COLUMNS = `${LIST_COLUMNS}, viewport`;
+const FULL_COLUMNS = `${LIST_COLUMNS}, viewport, share_token`;
 
 // Converte a linha do banco para o formato usado pelo frontend
 export function toDto(row) {
@@ -19,7 +19,20 @@ export function toDto(row) {
     updatedAt: row.updated_at,
   };
   if (row.viewport !== undefined) dto.viewport = row.viewport;
+  if (row.share_token !== undefined) dto.shareToken = row.share_token;
   return dto;
+}
+
+export async function setProjectSharing(supabase, id, enabled, token) {
+  const { data, error } = await supabase
+    .from('projects')
+    .update({ share_token: enabled ? token : null })
+    .eq('id', id)
+    .select('share_token')
+    .maybeSingle();
+  assertNoError(error, 'Não foi possível atualizar o compartilhamento.');
+  if (!data) throw new AppError('Projeto não encontrado.', 404, 'NOT_FOUND');
+  return data.share_token;
 }
 
 export async function listProjects(supabase) {

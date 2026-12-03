@@ -32,7 +32,9 @@ npm run dev              # http://localhost:3001
 
 ## Banco de dados (Supabase)
 Execute no SQL Editor, nesta ordem: `database/schema.sql`, `database/policies.sql`,
-`database/storage.sql` e `database/hardening.sql`.
+`database/storage.sql`, `database/hardening.sql` e `database/migrations/007_shared_boards.sql`.
+Essa última migration habilita links públicos de visualização dos quadros. Execute-a também
+em bancos já configurados para ativar o recurso.
 
 ## Variáveis de ambiente
 Veja `.env.example`: `FRONTEND_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,

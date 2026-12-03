@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getCategories } from '../controllers/userController.js';
@@ -10,6 +11,7 @@ import projectRoutes from './project.routes.js';
 import elementRoutes from './element.routes.js';
 import connectionRoutes from './connection.routes.js';
 import listsRoutes from './lists.routes.js';
+import { getSharedBoard } from '../controllers/projectController.js';
 
 const router = Router();
 
@@ -34,6 +36,15 @@ router.get('/health', (req, res) => {
     },
   });
 });
+
+// Link de compartilhamento: token aleatório, leitura somente, sem sessão.
+const sharedBoardLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+});
+router.get('/shared-board/:token', sharedBoardLimit, getSharedBoard);
 
 // ---- Rotas privadas (exigem login) ----
 router.use(requireAuth);

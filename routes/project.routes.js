@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
-import { list, get, create, update, remove, duplicate } from '../controllers/projectController.js';
+import { list, get, create, update, remove, duplicate, enableSharing, disableSharing } from '../controllers/projectController.js';
 
 const router = Router();
 
@@ -60,6 +60,8 @@ const duplicateLimit = rateLimit({
 router.get('/', list);
 router.post('/', validate({ body: createBody }), create);
 router.get('/:id', validate({ params: idParams }), get);
+router.post('/:id/share', validate({ params: idParams }), enableSharing);
+router.delete('/:id/share', validate({ params: idParams }), disableSharing);
 router.patch('/:id', validate({ params: idParams, body: updateBody }), update);
 router.delete('/:id', validate({ params: idParams }), remove);
 router.post('/:id/duplicate', duplicateLimit, validate({ params: idParams }), duplicate);

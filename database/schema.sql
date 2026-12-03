@@ -273,6 +273,7 @@ create table public.projects (
   name         text not null check (char_length(name) between 1 and 120),
   description  text check (char_length(description) <= 2000),
   board_theme  text not null default 'dark' check (board_theme in ('dark', 'light')),
+  share_token  uuid unique,
   -- Posição e zoom salvos do quadro: {"x":0,"y":0,"zoom":1}
   viewport     jsonb not null default '{"x":0,"y":0,"zoom":1}'::jsonb,
   created_at   timestamptz not null default now(),
