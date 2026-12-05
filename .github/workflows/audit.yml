@@ -1,0 +1,29 @@
+name: Weekly dependency audit
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backend-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm audit --json > audit-report.json || true
+      - run: npm run audit:ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-weekly
+          path: audit-report.json

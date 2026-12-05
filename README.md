@@ -1,5 +1,7 @@
 # Backend: CaixaLetra e quadro infinito
 
+[![Backend CI](https://github.com/DanielR6790/Caixaletra-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/DanielR6790/Caixaletra-backend/actions/workflows/ci.yml)
+
 API REST (Node.js + Express) de uma plataforma com duas partes: um catálogo pessoal de
 filmes, séries, animes e jogos (notas, reviews e listas) e um espaço de organização de
 ideias com quadros infinitos.

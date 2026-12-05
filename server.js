@@ -1,13 +1,20 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
-import routes from './routes/index.js';
-import { AppError } from './utils/AppError.js';
-import { notFound, errorHandler } from './middleware/errorHandler.js';
+import { createApp } from './app.js';
 
-const app = express();
+const app = createApp();
+
+// Se algo escapar do tratamento normal, registra no terminal em vez de
+// derrubar o servidor em silêncio
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason);
+});
+process.on('uncaughtException', (error) => {
+  console.error('[uncaughtException]', error);
+});
+
+app.listen(env.PORT, () => {
+  console.log(`✅ Backend rodando na porta ${env.PORT}`);
+});
 
 // Em hospedagens (Render, Railway etc.) o servidor fica atrás de um proxy
 if (env.NODE_ENV === 'production') app.set('trust proxy', 1);

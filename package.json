@@ -11,6 +11,9 @@
     "dev": "nodemon server.js",
     "start": "node server.js",
     "test": "node --test tests/*.test.mjs",
+    "test:coverage": "node --experimental-test-coverage --test tests/*.test.mjs",
+    "audit:ci": "node scripts/audit-ci.js",
+    "check:syntax": "node --check server.js && node --check app.js",
     "check:security": "node scripts/security-check.js",
     "seed:board": "node scripts/seed-board.js"
   },
