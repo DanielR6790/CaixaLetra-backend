@@ -34,8 +34,9 @@ npm run dev              # http://localhost:3001
 
 ## Banco de dados (Supabase)
 Execute no SQL Editor, nesta ordem: `database/schema.sql`, `database/policies.sql`,
-`database/storage.sql`, `database/hardening.sql` e `database/migrations/007_shared_boards.sql`.
-Essa última migration habilita links públicos de visualização dos quadros. Execute-a também
+`database/storage.sql`, `database/hardening.sql`, `database/migrations/007_shared_boards.sql`
+e `database/migrations/008_rating_system.sql`. A migration 007 habilita links públicos de
+visualização dos quadros; a 008 adiciona a preferência de formato das avaliações. Execute-as também
 em bancos já configurados para ativar o recurso.
 
 ## Variáveis de ambiente

@@ -29,6 +29,7 @@ const updateBody = z
       .max(64, 'Fuso horário inválido.')
       .refine(isValidTimeZone, 'Fuso horário inválido.')
       .optional(),
+    ratingSystem: z.enum(['numeric', 'stars', 'metacritic']).optional(),
     // null remove a foto. O serviço confere que o endereço é da pasta do próprio usuário.
     avatarUrl: z.string().trim().max(2000, 'Endereço da foto muito longo.').nullable().optional(),
   })

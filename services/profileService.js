@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { assertNoError } from '../utils/db.js';
 
-const COLUMNS = 'id, username, avatar_url, timezone, created_at';
+const COLUMNS = 'id, username, avatar_url, timezone, rating_system, created_at';
 const AVATAR_MARKER = '/storage/v1/object/public/avatars/';
 const AVATAR_FILE = /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i;
 
@@ -35,6 +35,7 @@ export async function updateProfile(supabase, userId, patch) {
   const row = {};
   if (patch.username !== undefined) row.username = patch.username;
   if (patch.timezone !== undefined) row.timezone = patch.timezone;
+  if (patch.ratingSystem !== undefined) row.rating_system = patch.ratingSystem;
   if (patch.avatarUrl !== undefined) {
     if (patch.avatarUrl !== null) assertOwnAvatarUrl(patch.avatarUrl, userId);
     row.avatar_url = patch.avatarUrl;

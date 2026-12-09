@@ -6,7 +6,7 @@ import { updateProfile } from '../services/profileService.js';
 export const getMe = asyncHandler(async (req, res) => {
   const { data, error } = await req.supabase
     .from('profiles')
-    .select('id, username, avatar_url, timezone, created_at')
+    .select('id, username, avatar_url, timezone, rating_system, created_at')
     .eq('id', req.user.id)
     .single();
 

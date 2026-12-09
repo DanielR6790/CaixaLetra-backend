@@ -64,7 +64,7 @@ function toCatalogEntry(row) {
 export async function exportAccountData(supabase, user) {
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, username, avatar_url, timezone, created_at, updated_at')
+    .select('id, username, avatar_url, timezone, rating_system, created_at, updated_at')
     .eq('id', user.id)
     .maybeSingle();
   assertNoError(profileError, 'Não foi possível reunir os seus dados.');
@@ -139,6 +139,7 @@ export async function exportAccountData(supabase, user) {
       username: profile?.username ?? null,
       avatarUrl: profile?.avatar_url ?? null,
       timezone: profile?.timezone ?? null,
+      ratingSystem: profile?.rating_system ?? 'numeric',
       createdAt: profile?.created_at ?? null,
     },
     catalog: contents.map(toCatalogEntry),

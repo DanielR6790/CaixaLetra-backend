@@ -29,6 +29,8 @@ create table public.profiles (
   username    text not null,
   avatar_url  text,
   timezone    text not null default 'America/Sao_Paulo',
+  rating_system text not null default 'numeric'
+    check (rating_system in ('numeric', 'stars', 'metacritic')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   constraint profiles_username_format check (username ~ '^[A-Za-z0-9_]{3,30}$')
