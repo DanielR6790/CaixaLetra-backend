@@ -1,5 +1,5 @@
 -- Preferência individual para a forma de exibir notas no catálogo.
--- O valor "metacritic" fica reservado para um sistema futuro, sem opção visual ainda.
+-- Valores futuros ficam reservados; a interface atual oferece numeric e stars.
 alter table public.profiles
   add column if not exists rating_system text not null default 'numeric';
 
@@ -8,4 +8,4 @@ alter table public.profiles
 
 alter table public.profiles
   add constraint profiles_rating_system_check
-  check (rating_system in ('numeric', 'stars', 'metacritic'));
+  check (rating_system in ('numeric', 'stars', 'score_100', 'metacritic'));

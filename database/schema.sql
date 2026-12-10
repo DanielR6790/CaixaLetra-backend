@@ -5,7 +5,8 @@
 --
 -- drop table if exists public.storage_files, public.board_connections,
 --   public.board_elements, public.projects, public.reviews,
---   public.contents, public.categories, public.profiles cascade;
+--   public.list_items, public.lists, public.contents,
+--   public.categories, public.profiles cascade;
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -30,7 +31,7 @@ create table public.profiles (
   avatar_url  text,
   timezone    text not null default 'America/Sao_Paulo',
   rating_system text not null default 'numeric'
-    check (rating_system in ('numeric', 'stars', 'metacritic')),
+    check (rating_system in ('numeric', 'stars', 'score_100', 'metacritic')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   constraint profiles_username_format check (username ~ '^[A-Za-z0-9_]{3,30}$')
@@ -134,7 +135,7 @@ create table public.contents (
 
   -- Origem dos dados e ID na API externa (evita duplicatas)
   source        text not null default 'manual'
-                check (source in ('manual', 'tmdb', 'rawg', 'anilist')),
+                check (source in ('manual', 'cinemeta', 'igdb', 'anilist')),
   external_id   text check (char_length(external_id) <= 50),
 
   -- para_consumir -> consumido -> avaliado
@@ -148,6 +149,9 @@ create table public.contents (
   added_at      timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
 
+  -- Mantém a posição da obra na fila da categoria do usuário
+  queue_position bigint,
+
   constraint contents_external_id_required
     check (source = 'manual' or external_id is not null),
   -- Necessário para vincular reviews ao mesmo dono (chave composta)
@@ -160,9 +164,239 @@ create unique index contents_no_duplicate_external
   where external_id is not null;
 
 create index contents_user_category_status_idx on public.contents (user_id, category_id, status);
+create index contents_user_category_queue_idx on public.contents (user_id, category_id, queue_position);
 create index contents_user_added_at_idx        on public.contents (user_id, added_at desc);
 create index contents_user_title_idx           on public.contents (user_id, lower(title));
 create index contents_user_year_idx            on public.contents (user_id, release_year);
+
+-- Obras novas entram no início da fila; uma posição enviada explicitamente é preservada.
+create or replace function public.contents_assign_queue_position()
+returns trigger
+language plpgsql
+set search_path = public, pg_catalog
+as $$
+begin
+  if new.queue_position is null then
+    select coalesce(min(c.queue_position), 0) - 1
+      into new.queue_position
+      from public.contents c
+     where c.user_id = new.user_id
+       and c.category_id = new.category_id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.contents_assign_queue_position() from public, anon, authenticated;
+
+create trigger contents_assign_queue_position_trigger
+  before insert on public.contents
+  for each row execute function public.contents_assign_queue_position();
+
+-- ---------------------------------------------------------------------
+-- 3.1) LISTAS: coleções pessoais de obras do catálogo
+-- ---------------------------------------------------------------------
+create table public.lists (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 120),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint lists_id_user_unique unique (id, user_id)
+);
+
+create unique index lists_user_name_unique on public.lists (user_id, lower(name));
+create index lists_user_updated_at_idx on public.lists (user_id, updated_at desc);
+
+create trigger lists_set_updated_at
+  before update on public.lists
+  for each row execute function public.set_updated_at();
+
+create table public.list_items (
+  list_id     uuid not null,
+  content_id  uuid not null,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  sort_order  integer not null check (sort_order >= 0),
+  created_at  timestamptz not null default now(),
+
+  constraint list_items_pkey primary key (list_id, content_id),
+  constraint list_items_list_owner_fk
+    foreign key (list_id, user_id)
+    references public.lists (id, user_id) on delete cascade,
+  constraint list_items_content_owner_fk
+    foreign key (content_id, user_id)
+    references public.contents (id, user_id) on delete cascade
+);
+
+create index list_items_list_sort_idx on public.list_items (list_id, sort_order);
+create index list_items_user_content_idx on public.list_items (user_id, content_id);
+
+-- ---------------------------------------------------------------------
+-- 3.2) FUNÇÕES: resumo e ordenação segura da fila e das listas
+-- ---------------------------------------------------------------------
+create or replace function public.reorder_queue(p_category_slug text, p_content_ids uuid[])
+returns void
+language plpgsql
+set search_path = public, pg_catalog
+as $$
+declare
+  v_category_id uuid;
+  v_expected_count integer;
+  v_received_count integer;
+  v_distinct_count integer;
+  v_matched_count integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado.' using errcode = '28000';
+  end if;
+  if p_category_slug is null or p_category_slug !~ '^[a-z0-9_-]{2,40}$' then
+    raise exception 'Categoria inválida.' using errcode = '22023';
+  end if;
+
+  v_received_count := coalesce(cardinality(p_content_ids), 0);
+  if v_received_count > 1000 then
+    raise exception 'A fila não pode ter mais de 1000 obras.' using errcode = '22023';
+  end if;
+
+  select c.id into v_category_id
+    from public.categories c
+   where c.slug = p_category_slug and c.user_id is null;
+  if v_category_id is null then
+    raise exception 'Categoria não encontrada.' using errcode = '22023';
+  end if;
+
+  select count(*) into v_expected_count
+    from public.contents c
+   where c.user_id = auth.uid()
+     and c.category_id = v_category_id
+     and c.status = 'para_consumir';
+  if v_expected_count <> v_received_count then
+    raise exception 'A nova ordem precisa conter toda a fila da categoria.'
+      using errcode = '22023';
+  end if;
+
+  select count(distinct item_id) into v_distinct_count
+    from unnest(p_content_ids) as item_id;
+  if v_distinct_count <> v_received_count then
+    raise exception 'A fila contém obras repetidas.' using errcode = '22023';
+  end if;
+
+  select count(*) into v_matched_count
+    from public.contents c
+    join unnest(p_content_ids) as input(id) on input.id = c.id
+   where c.user_id = auth.uid()
+     and c.category_id = v_category_id
+     and c.status = 'para_consumir';
+  if v_matched_count <> v_received_count then
+    raise exception 'A fila contém obra inválida ou sem acesso.' using errcode = '42501';
+  end if;
+
+  update public.contents c
+     set queue_position = ordered.position
+    from (
+      select item_id as id, ordinality - 1 as position
+        from unnest(p_content_ids) with ordinality as input(item_id, ordinality)
+    ) ordered
+   where c.id = ordered.id
+     and c.user_id = auth.uid()
+     and c.category_id = v_category_id
+     and c.status = 'para_consumir';
+end;
+$$;
+
+create or replace function public.lists_overview()
+returns table (
+  id uuid,
+  name text,
+  item_count bigint,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+language sql
+stable
+set search_path = public, pg_catalog
+as $$
+  select l.id, l.name, count(li.content_id) as item_count, l.created_at, l.updated_at
+    from public.lists l
+    left join public.list_items li on li.list_id = l.id
+   where l.user_id = auth.uid()
+   group by l.id, l.name, l.created_at, l.updated_at
+   order by l.updated_at desc, l.created_at desc;
+$$;
+
+create or replace function public.reorder_list_items(p_list_id uuid, p_content_ids uuid[])
+returns void
+language plpgsql
+set search_path = public, pg_catalog
+as $$
+declare
+  v_expected_count integer;
+  v_received_count integer;
+  v_distinct_count integer;
+  v_matched_count integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado.' using errcode = '28000';
+  end if;
+  if p_list_id is null then
+    raise exception 'Lista inválida.' using errcode = '22023';
+  end if;
+
+  v_received_count := coalesce(cardinality(p_content_ids), 0);
+  if v_received_count > 500 then
+    raise exception 'A lista não pode ter mais de 500 obras.' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from public.lists l
+     where l.id = p_list_id and l.user_id = auth.uid()
+  ) then
+    raise exception 'Lista não encontrada.' using errcode = '42501';
+  end if;
+
+  select count(*) into v_expected_count
+    from public.list_items li
+   where li.list_id = p_list_id and li.user_id = auth.uid();
+  if v_expected_count <> v_received_count then
+    raise exception 'A nova ordem precisa conter todos os itens da lista.'
+      using errcode = '22023';
+  end if;
+
+  select count(distinct item_id) into v_distinct_count
+    from unnest(p_content_ids) as item_id;
+  if v_distinct_count <> v_received_count then
+    raise exception 'A lista contém obras repetidas.' using errcode = '22023';
+  end if;
+
+  select count(*) into v_matched_count
+    from public.list_items li
+    join unnest(p_content_ids) as input(id) on input.id = li.content_id
+   where li.list_id = p_list_id and li.user_id = auth.uid();
+  if v_matched_count <> v_received_count then
+    raise exception 'A lista contém obra inválida ou sem acesso.' using errcode = '42501';
+  end if;
+
+  update public.list_items li
+     set sort_order = ordered.position
+    from (
+      select item_id as id, ordinality - 1 as position
+        from unnest(p_content_ids) with ordinality as input(item_id, ordinality)
+    ) ordered
+   where li.list_id = p_list_id
+     and li.content_id = ordered.id
+     and li.user_id = auth.uid();
+
+  update public.lists
+     set updated_at = now()
+   where id = p_list_id and user_id = auth.uid();
+end;
+$$;
+
+revoke all on function public.reorder_queue(text, uuid[]) from public, anon;
+grant execute on function public.reorder_queue(text, uuid[]) to authenticated;
+revoke all on function public.lists_overview() from public, anon;
+grant execute on function public.lists_overview() to authenticated;
+revoke all on function public.reorder_list_items(uuid, uuid[]) from public, anon;
+grant execute on function public.reorder_list_items(uuid, uuid[]) to authenticated;
 
 -- Regras automáticas de proteção dos dados
 -- =====================================================================

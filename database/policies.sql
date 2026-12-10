@@ -9,6 +9,8 @@ alter table public.profiles          enable row level security;
 alter table public.categories        enable row level security;
 alter table public.contents          enable row level security;
 alter table public.reviews           enable row level security;
+alter table public.lists             enable row level security;
+alter table public.list_items        enable row level security;
 alter table public.projects          enable row level security;
 alter table public.board_elements    enable row level security;
 alter table public.board_connections enable row level security;
@@ -64,6 +66,20 @@ create policy "contents_owner_all" on public.contents
         and (c.user_id is null or c.user_id = (select auth.uid()))
     )
   );
+
+-- ---------------------------------------------------------------------
+-- LISTS: listas e itens pertencem ao usuário que os criou
+-- As chaves estrangeiras compostas também vinculam lista e obra ao mesmo dono.
+-- ---------------------------------------------------------------------
+create policy "lists_owner_all" on public.lists
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+create policy "list_items_owner_all" on public.list_items
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
 
 -- ---------------------------------------------------------------------
 -- REVIEWS, PROJECTS, BOARD_ELEMENTS, BOARD_CONNECTIONS, STORAGE_FILES

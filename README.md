@@ -33,11 +33,24 @@ npm run dev              # http://localhost:3001
 ```
 
 ## Banco de dados (Supabase)
-Execute no SQL Editor, nesta ordem: `database/schema.sql`, `database/policies.sql`,
-`database/storage.sql`, `database/hardening.sql`, `database/migrations/007_shared_boards.sql`
-e `database/migrations/008_rating_system.sql`. A migration 007 habilita links públicos de
-visualização dos quadros; a 008 adiciona a preferência de formato das avaliações. Execute-as também
-em bancos já configurados para ativar o recurso.
+Para uma instalação nova, execute no SQL Editor, nesta ordem: `database/schema.sql`,
+`database/policies.sql`, `database/storage.sql`, `database/hardening.sql` e as migrations
+`004_profile_settings.sql`, `005_lists_and_queue.sql`, `006_fix_list_items_row_limit.sql`,
+`007_shared_boards.sql` e `008_rating_system.sql`. Os caminhos das migrations abaixo são relativos
+a `backend/`.
+
+O schema base já contém as alterações das migrations `001_lock_release_year.sql` e
+`003_favorites.sql`; elas são necessárias apenas para atualizar instalações antigas que ainda não
+tenham essas alterações.
+
+`005_lists_and_queue.sql` foi reconstruída a partir do banco CaixaLetra conectado, onde consta como
+aplicada. Ela cria as listas, a fila e as RPCs correspondentes. O arquivo `006` aplica o limite de
+500 itens por lista. A `004` depende de `hardening.sql` para validar a cota do bucket de avatares.
+
+Em um banco já existente, não rode `schema.sql` sobre o banco nem aplique migrations às cegas.
+Confira primeiro o histórico e a estrutura atuais; aplique somente o que estiver faltando. Em
+particular, o banco CaixaLetra conectado já registra `005_lists_and_queue` e
+`fix_list_items_row_limit` como aplicadas.
 
 ## Variáveis de ambiente
 Veja `.env.example`: `FRONTEND_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
